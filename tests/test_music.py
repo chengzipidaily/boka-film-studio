@@ -20,7 +20,7 @@ def payload(cover=False):
     if cover:
         params.update(upload_url='https://example.com/input.mp3', style='Acoustic pop, warm female vocals',
                       title='清晨', vocal_gender='f', audio_weight=0.65)
-    return dict(id='suno-cover-001' if cover else 'suno-music-001', provider='suno', type=kind, **{kind: params})
+    return dict(provider='suno', type=kind, **{kind: params})
 
 
 class MusicTests(unittest.TestCase):
@@ -47,9 +47,10 @@ class MusicTests(unittest.TestCase):
             self.assertEqual(boka.main(['models', '--kind', 'music']), 0)
         req.assert_called_once_with('GET', '/models/music', user_id='my-user')
 
-    def test_both_modes_use_shared_endpoint_and_exact_payload(self):
+    def test_both_modes_submit_without_id_and_preserve_payload(self):
         for cover in (False, True):
             body = payload(cover)
+            self.assertNotIn('id', body)
             response = {'code': 200, 'data': {'unknown_shape': 'preserve'}}
             with self.subTest(cover=cover), patch.dict(boka.os.environ, {'BOKA_USER_ID': 'env-user'}), patch.object(boka, 'request', return_value=response) as req, redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(self.invoke(body, '--user-id', 'explicit-user'), 0)
@@ -99,6 +100,7 @@ class MusicTests(unittest.TestCase):
         self.assertEqual(req.get_header('Clientid'), boka.CLIENT_ID)
         self.assertEqual(req.get_header('X-user-id'), 'env-user')
         self.assertEqual(json.loads(req.data), payload(True))
+        self.assertNotIn('id', json.loads(req.data))
         opener.open.assert_called_once()
 
     def test_non_music_requests_unchanged(self):

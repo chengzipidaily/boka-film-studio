@@ -164,9 +164,8 @@ def validate_user_id(value):
 def validate_music_payload(payload):
     if not isinstance(payload, dict):
         raise ApiError('音乐请求 JSON 必须是对象')
-    for field in ('id', 'provider'):
-        if not isinstance(payload.get(field), str) or not payload[field].strip():
-            raise ApiError(f'音乐请求 {field} 必须是非空字符串')
+    if not isinstance(payload.get('provider'), str) or not payload['provider'].strip():
+        raise ApiError('音乐请求 provider 必须是非空字符串')
     kind = payload.get('type')
     if kind not in ('music', 'music_upload_cover'):
         raise ApiError('音乐 type 必须为 music 或 music_upload_cover')
@@ -317,7 +316,7 @@ def main(argv=None):
     models.add_argument('--kind', choices=('image', 'video', 'music'), required=True)
     models.add_argument('--user-id', help='音乐模型查询可选用户 ID，也可配置 BOKA_USER_ID')
     music = commands.add_parser('create-music', help='提交音乐生成或上传音频翻唱任务')
-    music.add_argument('--payload', type=Path, required=True, help='包含 id/provider/type 和嵌套参数的 JSON 文件')
+    music.add_argument('--payload', type=Path, required=True, help='包含 provider/type 和嵌套参数的 JSON 文件（无需 id）')
     music.add_argument('--user-id', help='音乐 API 的 X-User-Id，也可配置 BOKA_USER_ID')
     music.add_argument('--dry-run', action='store_true', help='仅校验并预览请求，不生成音乐')
     project = commands.add_parser('create-project', help='创建云端项目，只提交一次')

@@ -21,7 +21,7 @@ python3 scripts/boka_film.py create-music --payload cover.json --user-id USER_ID
 
 模型查询不强制用户 ID；配置后会发送。真正提交生成任务时必须提供用户 ID；`--dry-run` 无需 API Key 或用户 ID，仅校验并输出请求体、线上地址以及已提供的 X-User-Id，不输出 Bearer 密钥。
 
-先查询实时模型列表，再选择 provider、model_name 和 model_version。以下 Suno/V6 为用户示例，不代表所有账号当前都可使用。音乐请求与图片/视频的扁平字段格式不同：顶层含 `id`、`provider`、`type`，模型、提示词及音乐参数放在与 type 同名的对象中。不自动添加项目 ID、比例或分辨率。
+先查询实时模型列表，再选择 provider、model_name 和 model_version。以下 Suno/V6 为用户示例，不代表所有账号当前都可使用。音乐请求与图片/视频的扁平字段格式不同：顶层含 `provider`、`type`，无需传入或生成 `id`，模型、提示词及音乐参数放在与 type 同名的对象中。不自动添加项目 ID、比例或分辨率。
 
 ## 音乐生成
 
@@ -29,7 +29,6 @@ python3 scripts/boka_film.py create-music --payload cover.json --user-id USER_ID
 
 ```json
 {
-  "id": "suno-music-001",
   "provider": "suno",
   "type": "music",
   "music": {
@@ -42,7 +41,7 @@ python3 scripts/boka_film.py create-music --payload cover.json --user-id USER_ID
 }
 ```
 
-`instrumental: true` 表示纯音乐。`custom_mode` 和 `instrumental` 使用 JSON 布尔值，不使用字符串。新请求用新的业务 id，例如带 UUID 的 `suno-music-<uuid>`；不要反复复用文档示例 id。接口未说明幂等保证，遇到结果不确定时先核查原请求，不盲目重新提交。
+`instrumental: true` 表示纯音乐。`custom_mode` 和 `instrumental` 使用 JSON 布尔值，不使用字符串。请求体不需要 `id`，Skill 和脚本均不自动添加。接口未说明幂等保证，遇到结果不确定时先核查原请求，不盲目重新提交。
 
 ## 上传音频翻唱
 
@@ -50,7 +49,6 @@ python3 scripts/boka_film.py create-music --payload cover.json --user-id USER_ID
 
 ```json
 {
-  "id": "suno-cover-001",
   "provider": "suno",
   "type": "music_upload_cover",
   "music_upload_cover": {
@@ -82,4 +80,4 @@ python3 scripts/boka_film.py upload --file /absolute/path/input.mp3 --key Audio/
 
 两种任务当前都通过 `create-music` 提交一次，完整保留响应，不自动重试。CLI 沿用已有 `code: 200` 业务成功封装；音乐提交响应示例、完成状态、结果字段及查询协议尚未提供，需以实际返回和补充文档为准。
 
-不要假定请求体的 `id` 就是服务端查询任务 ID，也不要未经确认直接将音乐任务套入现有图片/视频的 `query`/`wait` 状态协议。提交成功只能报告已提交；获得明确完成状态和结果地址后再报告音乐生成成功。返回音频链接并推荐下载到本地收听。当前 `save-canvas` 只支持 image/video，不能直接提交音乐节点。
+从实际服务端响应识别任务标识，不要求用户提供请求 `id`；音乐查询协议需经确认后再使用，不直接套用图片/视频的 `query`/`wait` 状态协议。提交成功只能报告已提交；获得明确完成状态和结果地址后再报告音乐生成成功。返回音频链接并推荐下载到本地收听。当前 `save-canvas` 只支持 image/video，不能直接提交音乐节点。
