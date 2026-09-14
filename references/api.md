@@ -17,6 +17,8 @@ Content-Type: application/json;charset=UTF-8
 | --- | --- | --- |
 | GET | `/models/image` | 图片模型列表 |
 | GET | `/models/video` | 视频模型列表 |
+| GET | `/models/music` | 音乐模型列表 |
+| POST | `/music` | 音乐生成或上传音频翻唱 |
 | POST | `/create` | 创建云端项目 |
 | POST | `/image` | 创建图片任务 |
 | POST | `/video` | 创建视频任务 |
@@ -24,6 +26,8 @@ Content-Type: application/json;charset=UTF-8
 | POST | `/resource/generated/list/{project_id}` | 查询项目下全部生成任务 |
 
 另有独立路径 `GET https://api.bonanai.com/api/bkk/task/getBonaHmccOssToken`，不使用上述 film 基础路径。认证相同，响应与上传方式见 [tos.md](tos.md)。
+
+音乐接口还使用用户提供的 `X-User-Id`；两种任务的嵌套请求体见 [music.md](music.md)。
 
 ## 查询项目下所有生成任务
 

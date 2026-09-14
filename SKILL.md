@@ -1,6 +1,6 @@
 ---
 name: boka-film-studio
-description: 使用博卡电影云片场 API 创建云端项目、获取 TOS 临时凭证和上传素材、查询模型、生成图片和视频、查询项目下全部生成任务及单个任务状态，并将图片或视频保存到项目画布。适用于用户要求通过博卡或 Boka 创建云端项目、制作图片、参考素材视频或首尾帧视频；仅编写提示词时不调用 API。
+description: 使用博卡电影云片场 API 创建云端项目、获取 TOS 临时凭证和上传素材、查询模型、生成图片、视频和音乐，支持音频翻唱、查询项目下全部生成任务及单个任务状态，并将图片或视频保存到项目画布。适用于用户要求通过博卡或 Boka 创建云端项目、制作图片、视频、音乐或音频翻唱；仅编写提示词时不调用 API。
 ---
 
 # 博卡电影云片场
@@ -12,7 +12,13 @@ description: 使用博卡电影云片场 API 创建云端项目、获取 TOS 临
 从环境变量 `BOKA_API_KEY` 读取用户配置的 API Key。缺失时请用户配置；不把密钥写入脚本、请求 JSON、文档或输出。脚本不会自动读取 `.env`。
 所有 API 请求发送 Bearer 认证和固定 `clientid: 98e4e8de3d6b43a79ad466354474d6d0`。
 
-## 工作流程
+## 音乐生成与音频翻唱
+
+音乐任务使用 [references/music.md](references/music.md) 中的独立嵌套请求格式。先用 `models --kind music` 查询模型，再用 `create-music --payload music.json --user-id 用户ID` 提交；翻唱也使用该命令，type 为 `music_upload_cover`。`X-User-Id` 从用户提供的 `--user-id` 或 `BOKA_USER_ID` 获取，不使用示例用户 ID。
+
+有本地翻唱素材时，先通过 `upload` 获得音频 URL，填入 `music_upload_cover.upload_url`。只有用户要求生成或翻唱时才提交；仅编写提示词、歌词或方案不调用生成 API。响应结构与音乐查询协议尚未提供，不把请求 id 自动当成查询任务 ID，不将提交成功说成生成完成。结果可用后提供音频链接并推荐下载到本地收听。
+
+## 图片、视频与画布工作流程
 
 1. 按需阅读 [references/api.md](references/api.md)，选择图片、参考视频或首尾帧视频请求结构。
 2. 使用 `models --kind image` 或 `models --kind video` 获取当前模型及能力，以响应为准选择版本、分辨率、比例和时长，保留大小写。示例不是当前能力清单。
@@ -33,6 +39,10 @@ python3 scripts/boka_film.py create-project --name "春日短片" --dry-run
 python3 scripts/boka_film.py create-project --name "春日短片"
 python3 scripts/boka_film.py models --kind image
 python3 scripts/boka_film.py models --kind video
+python3 scripts/boka_film.py models --kind music
+python3 scripts/boka_film.py create-music --payload music.json --dry-run
+python3 scripts/boka_film.py create-music --payload music.json --user-id USER_ID
+python3 scripts/boka_film.py create-music --payload cover.json --user-id USER_ID
 python3 scripts/boka_film.py create-image --payload image.json --dry-run
 python3 scripts/boka_film.py create-image --payload image.json
 python3 scripts/boka_film.py create-video --payload video.json
