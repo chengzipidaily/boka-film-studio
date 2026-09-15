@@ -9,17 +9,16 @@
 
 ## 配置与请求
 
-沿用 `BOKA_API_KEY` 的 Bearer 认证和固定 `clientid`。音乐生成请求额外发送 `X-User-Id`，通过 `--user-id` 或 `BOKA_USER_ID` 提供，命令参数优先。使用实际用户 ID，不照搬示例 `123`，也不从项目 ID 推导。
+沿用 `BOKA_API_KEY` 的 Bearer 认证和固定 `clientid`。`X-User-Id` 由网关注入，客户端不得添加该请求头。模型查询、音乐生成和音频翻唱均无需用户提供用户 ID，也不从历史项目响应推导用户 ID。
 
 ```bash
 python3 scripts/boka_film.py models --kind music
-python3 scripts/boka_film.py models --kind music --user-id USER_ID
 python3 scripts/boka_film.py create-music --payload music.json --dry-run
-python3 scripts/boka_film.py create-music --payload music.json --user-id USER_ID
-python3 scripts/boka_film.py create-music --payload cover.json --user-id USER_ID
+python3 scripts/boka_film.py create-music --payload music.json
+python3 scripts/boka_film.py create-music --payload cover.json
 ```
 
-模型查询不强制用户 ID；配置后会发送。真正提交生成任务时必须提供用户 ID；`--dry-run` 无需 API Key 或用户 ID，仅校验并输出请求体、线上地址以及已提供的 X-User-Id，不输出 Bearer 密钥。
+模型查询与实际生成使用 API Key 认证。CLI 不提供 `--user-id` 参数，也不读取 `BOKA_USER_ID`。`--dry-run` 无需 API Key，仅校验并输出请求体、线上地址，不输出 Bearer 密钥。
 
 先查询实时模型列表，再选择 provider、model_name 和 model_version。以下 Suno/V6 为用户示例，不代表所有账号当前都可使用。音乐请求与图片/视频的扁平字段格式不同：顶层含 `provider`、`type`，无需传入或生成 `id`，模型、提示词及音乐参数放在与 type 同名的对象中。不自动添加项目 ID、比例或分辨率。
 

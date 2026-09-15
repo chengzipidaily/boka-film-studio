@@ -42,10 +42,10 @@ class MusicTests(unittest.TestCase):
             self.assertEqual(boka.main(['models', '--kind', 'music']), 0)
         req.assert_called_once_with('GET', '/models/music')
 
-    def test_music_models_pass_configured_user_id(self):
+    def test_music_models_ignore_legacy_user_id(self):
         with patch.dict(boka.os.environ, {'BOKA_USER_ID': 'my-user'}), patch.object(boka, 'request', return_value={'code': 200}) as req, redirect_stdout(io.StringIO()):
             self.assertEqual(boka.main(['models', '--kind', 'music']), 0)
-        req.assert_called_once_with('GET', '/models/music', user_id='my-user')
+        req.assert_called_once_with('GET', '/models/music')
 
     def test_both_modes_submit_without_id_and_preserve_payload(self):
         for cover in (False, True):
@@ -53,8 +53,8 @@ class MusicTests(unittest.TestCase):
             self.assertNotIn('id', body)
             response = {'code': 200, 'data': {'unknown_shape': 'preserve'}}
             with self.subTest(cover=cover), patch.dict(boka.os.environ, {'BOKA_USER_ID': 'env-user'}), patch.object(boka, 'request', return_value=response) as req, redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(self.invoke(body, '--user-id', 'explicit-user'), 0)
-            req.assert_called_once_with('POST', '/music', body, user_id='explicit-user')
+                self.assertEqual(self.invoke(body), 0)
+            req.assert_called_once_with('POST', '/music', body)
             self.assertEqual(json.loads(out.getvalue()), response)
 
     def test_dry_run_needs_no_credentials_and_preserves_lyrics(self):
@@ -67,10 +67,10 @@ class MusicTests(unittest.TestCase):
         self.assertEqual(result['payload'], body)
         self.assertEqual(result['headers'], {})
 
-    def test_missing_user_id_blocks_submission(self):
-        with patch.dict(boka.os.environ, {}, clear=True), patch.object(boka, 'request') as req, redirect_stderr(io.StringIO()):
-            self.assertEqual(self.invoke(payload()), 1)
-        req.assert_not_called()
+    def test_missing_user_id_does_not_block_submission(self):
+        with patch.dict(boka.os.environ, {}, clear=True), patch.object(boka, 'request', return_value={'code': 200}) as req, redirect_stdout(io.StringIO()):
+            self.assertEqual(self.invoke(payload()), 0)
+        req.assert_called_once_with('POST', '/music', payload())
 
     def test_invalid_shapes_block_requests(self):
         cases = [[], {}, dict(payload(), type='video'), dict(payload(), music_upload_cover={})]
@@ -80,7 +80,7 @@ class MusicTests(unittest.TestCase):
         item = payload(True); item['music_upload_cover']['upload_url'] = '/local.mp3'; cases.append(item)
         for item in cases:
             with self.subTest(item=item), patch.object(boka, 'request') as req, redirect_stderr(io.StringIO()):
-                self.assertEqual(self.invoke(item, '--user-id', '123'), 1)
+                self.assertEqual(self.invoke(item), 1)
             req.assert_not_called()
 
     def test_additional_model_parameters_preserved(self):
@@ -89,19 +89,43 @@ class MusicTests(unittest.TestCase):
         boka.validate_music_payload(body)
         self.assertEqual(body, original)
 
-    def test_transport_includes_all_three_auth_headers(self):
-        opener = Mock(); opener.open.return_value = io.BytesIO(b'{"code":200,"data":{}}')
+    def test_music_transport_leaves_user_header_to_gateway(self):
+        for cover in (False, True):
+            opener = Mock(); opener.open.return_value = io.BytesIO(b'{"code":200,"data":{}}')
+            with self.subTest(cover=cover), patch.dict(boka.os.environ, {'BOKA_API_KEY': 'fake-api-key', 'BOKA_USER_ID': 'env-user'}), patch.object(boka, 'build_opener', return_value=opener), redirect_stdout(io.StringIO()):
+                self.assertEqual(self.invoke(payload(cover)), 0)
+            req = opener.open.call_args.args[0]
+            self.assertEqual(req.full_url, 'https://api.bonanai.com/api/film/v1/film/music')
+            self.assertEqual(req.method, 'POST')
+            self.assertEqual(req.get_header('Authorization'), 'Bearer fake-api-key')
+            self.assertEqual(req.get_header('Clientid'), boka.CLIENT_ID)
+            self.assertIsNone(req.get_header('X-user-id'))
+            self.assertEqual(json.loads(req.data), payload(cover))
+            self.assertNotIn('id', json.loads(req.data))
+            opener.open.assert_called_once()
+
+    def test_music_models_transport_ignores_legacy_user_env(self):
+        opener = Mock(); opener.open.return_value = io.BytesIO(b'{"code":200}')
         with patch.dict(boka.os.environ, {'BOKA_API_KEY': 'fake-api-key', 'BOKA_USER_ID': 'env-user'}), patch.object(boka, 'build_opener', return_value=opener), redirect_stdout(io.StringIO()):
-            self.assertEqual(self.invoke(payload(True)), 0)
+            self.assertEqual(boka.main(['models', '--kind', 'music']), 0)
         req = opener.open.call_args.args[0]
-        self.assertEqual(req.full_url, 'https://api.bonanai.com/api/film/v1/film/music')
-        self.assertEqual(req.method, 'POST')
+        self.assertIsNone(req.get_header('X-user-id'))
         self.assertEqual(req.get_header('Authorization'), 'Bearer fake-api-key')
         self.assertEqual(req.get_header('Clientid'), boka.CLIENT_ID)
-        self.assertEqual(req.get_header('X-user-id'), 'env-user')
-        self.assertEqual(json.loads(req.data), payload(True))
-        self.assertNotIn('id', json.loads(req.data))
-        opener.open.assert_called_once()
+        self.assertTrue(req.full_url.endswith('/models/music'))
+
+    def test_dry_run_ignores_legacy_user_env(self):
+        with patch.dict(boka.os.environ, {'BOKA_USER_ID': 'env-user'}), patch.object(boka, 'request') as req, redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.invoke(payload(), '--dry-run'), 0)
+        req.assert_not_called()
+        self.assertEqual(json.loads(out.getvalue())['headers'], {})
+
+    def test_explicit_user_id_option_is_rejected_before_request(self):
+        for args in (['models', '--kind', 'music'], ['create-music', '--payload', 'unused.json']):
+            with self.subTest(args=args), patch.object(boka, 'request') as req, redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                boka.main([*args, '--user-id', 'explicit-user'])
+            self.assertEqual(error.exception.code, 2)
+            req.assert_not_called()
 
     def test_non_music_requests_unchanged(self):
         opener = Mock(); opener.open.return_value = io.BytesIO(b'{"code":200}')
@@ -110,6 +134,22 @@ class MusicTests(unittest.TestCase):
         req = opener.open.call_args.args[0]
         self.assertIsNone(req.get_header('X-user-id'))
         self.assertTrue(req.full_url.endswith('/models/image'))
+
+    def test_music_submission_still_requires_api_key(self):
+        with patch.dict(boka.os.environ, {}, clear=True), patch.object(boka, 'build_opener') as transport, redirect_stderr(io.StringIO()):
+            self.assertEqual(self.invoke(payload()), 1)
+        transport.assert_not_called()
+
+
+    def test_all_model_queries_omit_gateway_header(self):
+        for kind in ('image', 'video', 'music'):
+            opener = Mock(); opener.open.return_value = io.BytesIO(b'{"code":200}')
+            with self.subTest(kind=kind), patch.dict(boka.os.environ, {'BOKA_API_KEY': 'fake-api-key', 'BOKA_USER_ID': 'env-user'}), patch.object(boka, 'build_opener', return_value=opener), redirect_stdout(io.StringIO()):
+                self.assertEqual(boka.main(['models', '--kind', kind]), 0)
+            req = opener.open.call_args.args[0]
+            self.assertNotIn('x-user-id', {key.lower() for key, _ in req.header_items()})
+            self.assertTrue(req.full_url.endswith('/models/' + kind))
+
 
 
 if __name__ == '__main__':

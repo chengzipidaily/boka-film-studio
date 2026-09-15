@@ -32,14 +32,12 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request(method, path, payload=None, timeout=30, *, api_root=BASE, sensitive=False, user_id=None):
+def request(method, path, payload=None, timeout=30, *, api_root=BASE, sensitive=False):
     key = os.environ.get('BOKA_API_KEY', '').strip()
     if not key or key == 'sk-bk-xxxxxxxx':
         raise ApiError('请设置环境变量 BOKA_API_KEY 为真实 API Key')
     headers = {'Authorization': 'Bearer ' + key, 'clientid': CLIENT_ID,
                'Accept': 'application/json', 'Content-Type': 'application/json;charset=UTF-8'}
-    if user_id is not None:
-        headers['X-User-Id'] = validate_user_id(user_id)
     body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode('utf-8')
     req = Request(api_root + path, data=body, headers=headers, method=method)
     try:
@@ -153,12 +151,6 @@ def upload_file(file_path, object_key=None, dry_run=False):
     except (URLError, TimeoutError, OSError):
         raise ApiError(f'TOS 上传失败或结果不确定；未自动重试，请核查对象：{key}') from None
     emit(output)
-
-
-def validate_user_id(value):
-    if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 or ord(c) == 127 for c in value):
-        raise ApiError('请用 --user-id 或 BOKA_USER_ID 提供有效的用户 ID（不能含控制字符）')
-    return value.strip()
 
 
 def validate_music_payload(payload):
@@ -314,10 +306,8 @@ def main(argv=None):
     upload.add_argument('--dry-run', action='store_true', help='预览上传目标，不获取凭证或上传')
     models = commands.add_parser('models', help='查询可用模型及能力')
     models.add_argument('--kind', choices=('image', 'video', 'music'), required=True)
-    models.add_argument('--user-id', help='音乐模型查询可选用户 ID，也可配置 BOKA_USER_ID')
     music = commands.add_parser('create-music', help='提交音乐生成或上传音频翻唱任务')
     music.add_argument('--payload', type=Path, required=True, help='包含 provider/type 和嵌套参数的 JSON 文件（无需 id）')
-    music.add_argument('--user-id', help='音乐 API 的 X-User-Id，也可配置 BOKA_USER_ID')
     music.add_argument('--dry-run', action='store_true', help='仅校验并预览请求，不生成音乐')
     project = commands.add_parser('create-project', help='创建云端项目，只提交一次')
     project.add_argument('--name', required=True, help='项目名称；可显式传入空字符串')
@@ -353,23 +343,15 @@ def main(argv=None):
         elif args.command == 'upload':
             upload_file(args.file, args.key, args.dry_run)
         elif args.command == 'models':
-            user_id = args.user_id if args.user_id is not None else (os.environ.get('BOKA_USER_ID') or None)
-            if args.kind == 'music' and user_id is not None:
-                emit(request('GET', '/models/music', user_id=validate_user_id(user_id)))
-            else:
-                emit(request('GET', '/models/' + args.kind))
+            emit(request('GET', '/models/' + args.kind))
         elif args.command == 'create-music':
             payload = json.loads(args.payload.read_text(encoding='utf-8'))
             validate_music_payload(payload)
-            user_id = args.user_id if args.user_id is not None else (os.environ.get('BOKA_USER_ID') or None)
-            if user_id is not None:
-                user_id = validate_user_id(user_id)
             if args.dry_run:
                 emit({'method': 'POST', 'url': BASE + '/music', 'payload': payload,
-                      'headers': {'X-User-Id': user_id} if user_id is not None else {}})
+                      'headers': {}})
             else:
-                user_id = validate_user_id(user_id)
-                emit(request('POST', '/music', payload, user_id=user_id))
+                emit(request('POST', '/music', payload))
         elif args.command == 'create-project':
             payload = {'name': args.name}
             if args.dry_run:
