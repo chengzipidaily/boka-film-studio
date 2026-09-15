@@ -16,7 +16,7 @@ description: 使用博卡电影云片场 API 创建云端项目、获取 TOS 临
 
 音乐任务使用 [references/music.md](references/music.md) 中的独立嵌套请求格式，请求体无需传入或生成 `id`。先用 `models --kind music` 查询模型，再用 `create-music --payload music.json` 提交；翻唱也使用该命令，type 为 `music_upload_cover`。`X-User-Id` 由网关根据认证信息注入，客户端不添加该请求头，也不要求用户提供或推导用户 ID。
 
-有本地翻唱素材时，先通过 `upload` 获得音频 URL，填入 `music_upload_cover.upload_url`。只有用户要求生成或翻唱时才提交；仅编写提示词、歌词或方案不调用生成 API。响应结构与音乐查询协议尚未提供，从实际响应识别任务标识，不将提交成功说成生成完成。结果可用后提供音频链接并推荐下载到本地收听。
+有本地翻唱素材时，先通过 `upload` 获得音频 URL，填入 `music_upload_cover.upload_url`。只有用户要求生成或翻唱时才提交；仅编写提示词、歌词或方案不调用生成 API。提交后读取返回的 `data.id`，使用统一的 `query` / `wait` 查询音乐或翻唱任务；所有生成任务均调用 `GET /task/{task_id}`，状态与结果字段见 [references/api.md](references/api.md#响应与轮询)。状态 `9` 表示生成成功，返回 `result_url` 中的音频链接并推荐下载到本地收听。
 
 ## 图片、视频与画布工作流程
 

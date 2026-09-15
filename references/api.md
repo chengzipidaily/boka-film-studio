@@ -22,7 +22,7 @@ Content-Type: application/json;charset=UTF-8
 | POST | `/create` | 创建云端项目 |
 | POST | `/image` | 创建图片任务 |
 | POST | `/video` | 创建视频任务 |
-| GET | `/task/{task_id}` | 查询图片或视频任务 |
+| GET | `/task/{task_id}` | 查询所有生成任务，包括图片、视频、音乐和音频翻唱 |
 | POST | `/resource/generated/list/{project_id}` | 查询项目下全部生成任务 |
 
 另有独立路径 `GET https://api.bonanai.com/api/bkk/task/getBonaHmccOssToken`，不使用上述 film 基础路径。认证相同，响应与上传方式见 [tos.md](tos.md)。
@@ -130,6 +130,8 @@ python3 scripts/boka_film.py create-project --name "" --dry-run
 示例允许空提示词与空尾帧。首尾帧使用独立字段，不放入参考图数组。不添加未经说明的 `mode` 字段。
 
 ## 响应与轮询
+
+所有生成任务（图片、视频、音乐和音频翻唱）统一使用 `GET /task/{task_id}` 查询，复用 `query` / `wait` 命令及以下状态和结果字段。任务 ID 使用创建响应中的 `data.id`，请求体无需自行生成 ID。
 
 创建图片任务的示例（视频创建响应未单独给出，实际返回时检查 `data.id`）：
 

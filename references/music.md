@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | GET | `/models/music` | 查询音乐模型列表与能力 |
 | POST | `/music` | 创建音乐生成或上传音频翻唱任务 |
+| GET | `/task/{task_id}` | 查询音乐或音频翻唱任务，与其他生成任务共用 |
 
 ## 配置与请求
 
@@ -77,6 +78,13 @@ python3 scripts/boka_film.py upload --file /absolute/path/input.mp3 --key Audio/
 
 ## 响应、后续查询与交付
 
-两种任务当前都通过 `create-music` 提交一次，完整保留响应，不自动重试。CLI 沿用已有 `code: 200` 业务成功封装；音乐提交响应示例、完成状态、结果字段及查询协议尚未提供，需以实际返回和补充文档为准。
+两种任务都通过 `create-music` 提交一次，完整保留响应，不自动重试。从创建响应的 `data.id` 获取任务 ID；请求体无需传入或生成 `id`。
 
-从实际服务端响应识别任务标识，不要求用户提供请求 `id`；音乐查询协议需经确认后再使用，不直接套用图片/视频的 `query`/`wait` 状态协议。提交成功只能报告已提交；获得明确完成状态和结果地址后再报告音乐生成成功。返回音频链接并推荐下载到本地收听。当前 `save-canvas` 只支持 image/video，不能直接提交音乐节点。
+音乐和音频翻唱与图片、视频共用 `GET /task/{task_id}`，直接使用现有命令查询或轮询：
+
+```bash
+python3 scripts/boka_film.py query --task-id TASK_ID
+python3 scripts/boka_film.py wait --task-id TASK_ID --interval 10 --max-wait 1200
+```
+
+统一状态与结果字段见 [api.md](api.md#响应与轮询)：`code: 200` 表示请求成功；`data.status` 为 `1` 表示进行中、`-1` 表示失败、`9` 表示生成成功。成功时读取 `data.result_url` 数组，失败时读取 `error_code` / `error_message`。提交成功只能报告已提交，生成完成后返回音频链接并推荐下载到本地收听。当前 `save-canvas` 只支持 image/video，不能直接提交音乐节点。
