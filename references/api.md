@@ -17,13 +17,17 @@ Content-Type: application/json;charset=UTF-8
 | --- | --- | --- |
 | GET | `/models/image` | 图片模型列表 |
 | GET | `/models/video` | 视频模型列表 |
+| GET | `/models/audio` | 音频模型列表，音色克隆可据此选择模型版本 |
 | GET | `/models/music` | 音乐模型列表 |
 | POST | `/music` | 音乐生成或上传音频翻唱 |
+| POST | `/audio` | 文本转语音（TTS） |
 | POST | `/create` | 创建云端项目 |
 | POST | `/image` | 创建图片任务 |
 | POST | `/video` | 创建视频任务 |
 | GET | `/task/{task_id}` | 查询所有生成任务，包括图片、视频、音乐和音频翻唱 |
 | POST | `/resource/generated/list/{project_id}` | 查询项目下全部生成任务 |
+
+音色接口使用同一 API 网关下的基础地址 `https://api.bonanai.com/api/film/v1/voices`，详见 [voice.md](voice.md)。音色设计与克隆任务仍通过本表的 `GET /task/{task_id}` 查询。
 
 另有独立路径 `GET https://api.bonanai.com/api/bkk/task/getBonaHmccOssToken`，不使用上述 film 基础路径。认证相同，响应与上传方式见 [tos.md](tos.md)。
 
@@ -131,7 +135,7 @@ python3 scripts/boka_film.py create-project --name "" --dry-run
 
 ## 响应与轮询
 
-所有生成任务（图片、视频、音乐和音频翻唱）统一使用 `GET /task/{task_id}` 查询，复用 `query` / `wait` 命令及以下状态和结果字段。任务 ID 使用创建响应中的 `data.id`，请求体无需自行生成 ID。
+所有生成任务（图片、视频、音乐、TTS、音频翻唱、音色设计和音色克隆）统一使用 `GET /task/{task_id}` 查询，复用 `query` / `wait` 命令及以下状态和结果字段。任务 ID 使用创建响应中的 `data.id`，请求体无需自行生成 ID。TTS 请求体详见 [tts.md](tts.md)。
 
 创建图片任务的示例（视频创建响应未单独给出，实际返回时检查 `data.id`）：
 

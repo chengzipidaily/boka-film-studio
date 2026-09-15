@@ -1,6 +1,6 @@
 ---
 name: boka-film-studio
-description: 使用博卡电影云片场 API 创建云端项目、获取 TOS 临时凭证和上传素材、查询模型、生成图片、视频和音乐，支持音频翻唱、查询项目下全部生成任务及单个任务状态，并将图片或视频保存到项目画布。适用于用户要求通过博卡或 Boka 创建云端项目、制作图片、视频、音乐或音频翻唱；仅编写提示词时不调用 API。
+description: 使用博卡电影云片场 API 创建云端项目、获取 TOS 临时凭证和上传素材、查询模型、生成图片、视频、音乐、语音和音色，支持 TTS、音频翻唱、音色设计与克隆、查询项目下全部生成任务及单个任务状态，并将图片或视频保存到项目画布。适用于用户要求通过博卡或 Boka 创建云端项目、制作图片、视频、音乐、配音、语音、音色或音频翻唱；仅编写提示词或文案时不调用 API。
 ---
 
 # 博卡电影云片场
@@ -17,6 +17,14 @@ description: 使用博卡电影云片场 API 创建云端项目、获取 TOS 临
 音乐任务使用 [references/music.md](references/music.md) 中的独立嵌套请求格式，请求体无需传入或生成 `id`。先用 `models --kind music` 查询模型，再用 `create-music --payload music.json` 提交；翻唱也使用该命令，type 为 `music_upload_cover`。`X-User-Id` 由网关根据认证信息注入，客户端不添加该请求头，也不要求用户提供或推导用户 ID。
 
 有本地翻唱素材时，先通过 `upload` 获得音频 URL，填入 `music_upload_cover.upload_url`。只有用户要求生成或翻唱时才提交；仅编写提示词、歌词或方案不调用生成 API。提交后读取返回的 `data.id`，使用统一的 `query` / `wait` 查询音乐或翻唱任务；所有生成任务均调用 `GET /task/{task_id}`，状态与结果字段见 [references/api.md](references/api.md#响应与轮询)。状态 `9` 表示生成成功，返回 `result_url` 中的音频链接并推荐下载到本地收听。
+
+## 音色设计与克隆
+
+需要设计或克隆音色时阅读 [references/voice.md](references/voice.md)。提示词设计使用 `voice-design`；音频样本克隆先用 `upload --key Audio/唯一名称.扩展名` 上传，再用 `voice-clone`。克隆模型先通过 `models --kind audio` 查询。两个接口都返回生成任务 ID，使用统一的 `query` / `wait` 轮询；成功后用 `list-voices --type mine` 获取新音色的 `voiceId` 和试听地址 `promptVoice`。客户端不发送 `X-User-Id`，由网关注入。
+
+## 文本转语音（TTS）
+
+需要配音或语音合成时阅读 [references/tts.md](references/tts.md)。先用 `models --kind audio` 查询音频模型，用 `list-voices` 选择系统或自定义音色，再通过 `create-audio --payload tts.json` 提交。请求体可指定音色、语速、音调、音量和情绪；有项目时传入 `project_id`。提交返回 `data.id` 后使用统一的 `query` / `wait`，状态 `9` 时读取 `result_url` 中的音频地址并推荐下载到本地收听。
 
 ## 图片、视频与画布工作流程
 
@@ -39,10 +47,15 @@ python3 scripts/boka_film.py create-project --name "春日短片" --dry-run
 python3 scripts/boka_film.py create-project --name "春日短片"
 python3 scripts/boka_film.py models --kind image
 python3 scripts/boka_film.py models --kind video
+python3 scripts/boka_film.py models --kind audio
 python3 scripts/boka_film.py models --kind music
 python3 scripts/boka_film.py create-music --payload music.json --dry-run
 python3 scripts/boka_film.py create-music --payload music.json
 python3 scripts/boka_film.py create-music --payload cover.json
+python3 scripts/boka_film.py create-audio --payload tts.json
+python3 scripts/boka_film.py voice-design --payload voice-design.json
+python3 scripts/boka_film.py voice-clone --payload voice-clone.json
+python3 scripts/boka_film.py list-voices --type mine
 python3 scripts/boka_film.py create-image --payload image.json --dry-run
 python3 scripts/boka_film.py create-image --payload image.json
 python3 scripts/boka_film.py create-video --payload video.json

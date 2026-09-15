@@ -13,10 +13,11 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 BASE = 'https://api.bonanai.com/api/film/v1/film'
+VOICE_BASE = 'https://api.bonanai.com/api/film/v1/voices'
 API_ORIGIN = 'https://api.bonanai.com'
 TOS_TOKEN_PATH = '/api/bkk/task/getBonaHmccOssToken'
 TOS_BUCKET = 'god-chat'
@@ -188,6 +189,55 @@ def validate_music_payload(payload):
             raise ApiError(f'{kind}.audio_weight 必须是有限数字，范围以模型能力为准')
 
 
+def validate_voice_payload(kind, payload):
+    if not isinstance(payload, dict):
+        raise ApiError('音色请求 JSON 必须是对象')
+    if kind == 'design':
+        for field in ('prompt', 'previewText'):
+            if not isinstance(payload.get(field), str) or not payload[field].strip():
+                raise ApiError(f'音色设计 {field} 必须是非空字符串')
+        return
+    origin = payload.get('originVoice')
+    if (not isinstance(origin, str) or urlparse(origin).scheme not in ('http', 'https')
+            or not urlparse(origin).netloc):
+        raise ApiError('音色克隆 originVoice 必须是可访问的 HTTP(S) 音频 URL')
+    if not isinstance(payload.get('model'), str) or not payload['model'].strip():
+        raise ApiError('音色克隆 model 必须是非空字符串')
+    for field in ('needNoiseReduction', 'needVolumeNormalization'):
+        if not isinstance(payload.get(field), bool):
+            raise ApiError(f'音色克隆 {field} 必须为 JSON 布尔值 true/false')
+    if 'text' in payload and not isinstance(payload['text'], str):
+        raise ApiError('音色克隆 text 必须是字符串')
+
+
+def validate_audio_payload(payload):
+    if not isinstance(payload, dict):
+        raise ApiError('TTS 请求 JSON 必须是对象')
+    for field in ('model_name', 'model_version', 'provider', 'text'):
+        if not isinstance(payload.get(field), str) or not payload[field].strip():
+            raise ApiError(f'TTS 请求 {field} 必须是非空字符串')
+    if len(payload['text']) > 50000:
+        raise ApiError('TTS 请求 text 不能超过 50000 个字符')
+    for field in ('voice_id', 'voice_name', 'project_id'):
+        if field in payload and (not isinstance(payload[field], str) or not payload[field].strip()):
+            raise ApiError(f'TTS 请求 {field} 必须是非空字符串')
+    for field, minimum, maximum in (('speed', 0.5, 2), ('pitch', -12, 12), ('vol', 0, 10)):
+        if field not in payload:
+            continue
+        value = payload[field]
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or not minimum <= value <= maximum):
+            raise ApiError(f'TTS 请求 {field} 必须是 {minimum} 到 {maximum} 之间的有限数字')
+    emotions = {'happy', 'sad', 'angry', 'fearful', 'disgusted',
+                'surprised', 'calm', 'fluent'}
+    if 'emotion' in payload and payload['emotion'] not in emotions:
+        raise ApiError('TTS 请求 emotion 不是支持的情绪值')
+
+
+def voice_list_path(page, page_size):
+    return '?' + urlencode({'page': page, 'pageSize': page_size})
+
+
 def validate_payload(kind, payload):
     if not isinstance(payload, dict):
         raise ApiError('请求 JSON 必须是对象')
@@ -305,10 +355,24 @@ def main(argv=None):
     upload.add_argument('--key', help='原始对象 key，不做预先 URL 编码；默认 Pic/ 下唯一文件名')
     upload.add_argument('--dry-run', action='store_true', help='预览上传目标，不获取凭证或上传')
     models = commands.add_parser('models', help='查询可用模型及能力')
-    models.add_argument('--kind', choices=('image', 'video', 'music'), required=True)
+    models.add_argument('--kind', choices=('image', 'video', 'audio', 'music'), required=True)
     music = commands.add_parser('create-music', help='提交音乐生成或上传音频翻唱任务')
     music.add_argument('--payload', type=Path, required=True, help='包含 provider/type 和嵌套参数的 JSON 文件（无需 id）')
     music.add_argument('--dry-run', action='store_true', help='仅校验并预览请求，不生成音乐')
+    audio = commands.add_parser('create-audio', help='提交文本转语音（TTS）任务')
+    audio.add_argument('--payload', type=Path, required=True, help='TTS 请求 JSON 文件')
+    audio.add_argument('--dry-run', action='store_true', help='仅校验并预览请求，不生成音频')
+    for kind in ('design', 'clone'):
+        voice = commands.add_parser('voice-' + kind,
+            help={'design': '通过提示词和试听文本设计音色', 'clone': '通过音频样本克隆音色'}[kind])
+        voice.add_argument('--payload', type=Path, required=True, help='音色请求 JSON 文件')
+        voice.add_argument('--dry-run', action='store_true', help='仅校验并预览请求，不创建任务')
+    voices = commands.add_parser('list-voices', help='分页查询系统、我的或收藏音色')
+    voices.add_argument('--type', choices=('system', 'mine', 'favorites'), required=True)
+    voices.add_argument('--page', type=positive, default=1)
+    voices.add_argument('--page-size', type=positive, default=20)
+    voices.add_argument('--keyword', default='')
+    voices.add_argument('--dry-run', action='store_true', help='仅预览请求，不调用 API')
     project = commands.add_parser('create-project', help='创建云端项目，只提交一次')
     project.add_argument('--name', required=True, help='项目名称；可显式传入空字符串')
     project.add_argument('--dry-run', action='store_true', help='仅输出请求体，不请求 API')
@@ -352,6 +416,29 @@ def main(argv=None):
                       'headers': {}})
             else:
                 emit(request('POST', '/music', payload))
+        elif args.command == 'create-audio':
+            payload = json.loads(args.payload.read_text(encoding='utf-8'))
+            validate_audio_payload(payload)
+            if args.dry_run:
+                emit({'method': 'POST', 'url': BASE + '/audio', 'payload': payload})
+            else:
+                emit(request('POST', '/audio', payload))
+        elif args.command in ('voice-design', 'voice-clone'):
+            kind = args.command.removeprefix('voice-')
+            payload = json.loads(args.payload.read_text(encoding='utf-8'))
+            validate_voice_payload(kind, payload)
+            path = '/' + kind
+            if args.dry_run:
+                emit({'method': 'POST', 'url': VOICE_BASE + path, 'payload': payload})
+            else:
+                emit(request('POST', path, payload, api_root=VOICE_BASE))
+        elif args.command == 'list-voices':
+            path = voice_list_path(args.page, args.page_size)
+            payload = {'type': args.type, 'keyword': args.keyword}
+            if args.dry_run:
+                emit({'method': 'POST', 'url': VOICE_BASE + path, 'payload': payload})
+            else:
+                emit(request('POST', path, payload, api_root=VOICE_BASE))
         elif args.command == 'create-project':
             payload = {'name': args.name}
             if args.dry_run:
