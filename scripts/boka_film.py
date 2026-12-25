@@ -19,6 +19,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 BASE = 'https://api.bonanai.com/api/film/v1/film'
 VOICE_BASE = 'https://api.bonanai.com/api/film/v1/voices'
 API_ORIGIN = 'https://api.bonanai.com'
+INTEGRATION_BASE = API_ORIGIN + '/api/integration/api/v2'
 TOS_TOKEN_PATH = '/api/bkk/task/getBonaHmccOssToken'
 TOS_BUCKET = 'god-chat'
 TOS_ENDPOINT = 'https://tos-cn-beijing.volces.com'
@@ -39,6 +40,9 @@ def request(method, path, payload=None, timeout=30, *, api_root=BASE, sensitive=
         raise ApiError('请设置环境变量 BOKA_API_KEY 为真实 API Key')
     headers = {'Authorization': 'Bearer ' + key, 'clientid': CLIENT_ID,
                'Accept': 'application/json', 'Content-Type': 'application/json;charset=UTF-8'}
+    if api_root == INTEGRATION_BASE:
+        headers.update({'Referer': 'https://boka.bonanai.com/',
+                        'Accept-Language': 'zh_CN', 'Content-Language': 'zh_CN'})
     body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode('utf-8')
     req = Request(api_root + path, data=body, headers=headers, method=method)
     try:
@@ -407,7 +411,10 @@ def main(argv=None):
         elif args.command == 'upload':
             upload_file(args.file, args.key, args.dry_run)
         elif args.command == 'models':
-            emit(request('GET', '/models/' + args.kind))
+            if args.kind in ('image', 'video'):
+                emit(request('GET', f'/{args.kind}/models', api_root=INTEGRATION_BASE))
+            else:
+                emit(request('GET', '/models/' + args.kind))
         elif args.command == 'create-music':
             payload = json.loads(args.payload.read_text(encoding='utf-8'))
             validate_music_payload(payload)

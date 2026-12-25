@@ -127,13 +127,13 @@ class MusicTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
             req.assert_not_called()
 
-    def test_non_music_requests_unchanged(self):
+    def test_image_models_ignore_legacy_user_env(self):
         opener = Mock(); opener.open.return_value = io.BytesIO(b'{"code":200}')
         with patch.dict(boka.os.environ, {'BOKA_API_KEY': 'fake-api-key', 'BOKA_USER_ID': 'env-user'}), patch.object(boka, 'build_opener', return_value=opener), redirect_stdout(io.StringIO()):
             self.assertEqual(boka.main(['models', '--kind', 'image']), 0)
         req = opener.open.call_args.args[0]
         self.assertIsNone(req.get_header('X-user-id'))
-        self.assertTrue(req.full_url.endswith('/models/image'))
+        self.assertTrue(req.full_url.endswith('/image/models'))
 
     def test_music_submission_still_requires_api_key(self):
         with patch.dict(boka.os.environ, {}, clear=True), patch.object(boka, 'build_opener') as transport, redirect_stderr(io.StringIO()):
@@ -141,14 +141,34 @@ class MusicTests(unittest.TestCase):
         transport.assert_not_called()
 
 
-    def test_all_model_queries_omit_gateway_header(self):
-        for kind in ('image', 'video', 'music'):
-            opener = Mock(); opener.open.return_value = io.BytesIO(b'{"code":200}')
-            with self.subTest(kind=kind), patch.dict(boka.os.environ, {'BOKA_API_KEY': 'fake-api-key', 'BOKA_USER_ID': 'env-user'}), patch.object(boka, 'build_opener', return_value=opener), redirect_stdout(io.StringIO()):
+    def test_model_query_routes_and_headers(self):
+        env = {'BOKA_API_KEY': 'fake-api-key', 'BOKA_USER_ID': 'env-user'}
+        for kind in ('image', 'video', 'audio', 'music'):
+            with self.subTest(kind=kind), patch.dict(boka.os.environ, env), \
+                    patch.object(boka, 'build_opener') as build, redirect_stdout(io.StringIO()) as out:
+                integration = kind in ('image', 'video')
+                response = {'code': 200, 'data': {'models': []} if integration else []}
+                opener = build.return_value
+                opener.open.return_value = io.BytesIO(json.dumps(response).encode())
                 self.assertEqual(boka.main(['models', '--kind', kind]), 0)
-            req = opener.open.call_args.args[0]
-            self.assertNotIn('x-user-id', {key.lower() for key, _ in req.header_items()})
-            self.assertTrue(req.full_url.endswith('/models/' + kind))
+                self.assertEqual(json.loads(out.getvalue()), response)
+                opener.open.assert_called_once()
+                req = opener.open.call_args.args[0]
+                self.assertEqual(req.method, 'GET')
+                self.assertIsNone(req.data)
+                self.assertEqual(req.get_header('Authorization'), 'Bearer fake-api-key')
+                self.assertEqual(req.get_header('Clientid'), boka.CLIENT_ID)
+                self.assertIsNone(req.get_header('X-user-id'))
+                if integration:
+                    self.assertEqual(req.full_url, f'https://api.bonanai.com/api/integration/api/v2/{kind}/models')
+                    self.assertEqual(req.get_header('Referer'), 'https://boka.bonanai.com/')
+                    self.assertEqual(req.get_header('Accept-language'), 'zh_CN')
+                    self.assertEqual(req.get_header('Content-language'), 'zh_CN')
+                else:
+                    self.assertEqual(req.full_url, 'https://api.bonanai.com/api/film/v1/film/models/' + kind)
+                    self.assertIsNone(req.get_header('Referer'))
+                    self.assertIsNone(req.get_header('Accept-language'))
+                    self.assertIsNone(req.get_header('Content-language'))
 
 
 

@@ -1,6 +1,6 @@
 # 博卡电影云片场 API
 
-依据用户提供的接口说明整理。基础地址：`https://api.bonanai.com/api/film/v1/film`。
+下表中的相对路径使用基础地址 `https://api.bonanai.com/api/film/v1/film`。图片和视频模型查询使用表中的完整地址。
 
 所有请求携带：
 
@@ -15,8 +15,8 @@ Content-Type: application/json;charset=UTF-8
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| GET | `/models/image` | 图片模型列表 |
-| GET | `/models/video` | 视频模型列表 |
+| GET | `https://api.bonanai.com/api/integration/api/v2/image/models` | 图片模型列表 |
+| GET | `https://api.bonanai.com/api/integration/api/v2/video/models` | 视频模型列表 |
 | GET | `/models/audio` | 音频模型列表，音色克隆可据此选择模型版本 |
 | GET | `/models/music` | 音乐模型列表 |
 | POST | `/music` | 音乐生成或上传音频翻唱 |
@@ -32,6 +32,8 @@ Content-Type: application/json;charset=UTF-8
 另有独立路径 `GET https://api.bonanai.com/api/bkk/task/getBonaHmccOssToken`，不使用上述 film 基础路径。认证相同，响应与上传方式见 [tos.md](tos.md)。
 
 `X-User-Id` 由网关注入，客户端不添加该请求头；两种音乐任务的嵌套请求体见 [music.md](music.md)。
+
+运行 `python3 scripts/boka_film.py models --kind image` 查询图片模型，将 `image` 换成 `video` 可查询视频模型。两者沿用 Bearer 认证和固定 `clientid`，另带 `Referer: https://boka.bonanai.com/`、`Accept-Language: zh_CN` 和 `Content-Language: zh_CN`。CLI 完整输出响应，模型列表位于 `data.models`。创建图片和视频任务仍使用 film 基础地址下的 `POST /image` 和 `POST /video`。
 
 ## 查询项目下所有生成任务
 
@@ -77,7 +79,7 @@ python3 scripts/boka_film.py create-project --name "" --dry-run
 
 ## 生成请求体
 
-以下模型及参数来自提供的示例，使用前查询模型列表确认。将 `YOUR_PROJECT_ID` 和素材 URL 替换为用户的实际值。字段的完整必填约束、模型列表响应结构、素材数量上限未提供；脚本进行基础校验，实际能力以服务端为准。
+以下模型及参数来自提供的示例，使用前查询模型列表确认。将 `YOUR_PROJECT_ID` 和素材 URL 替换为用户的实际值。脚本进行基础校验，必填字段和素材数量上限以服务端为准。
 
 ### 图片
 
